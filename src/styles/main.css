@@ -400,6 +400,83 @@ input:focus, select:focus, textarea:focus {
 .sensor-name  { font-weight: 600; font-size: 13px; }
 .sensor-meta  { color: var(--muted); font-size: 11px; margin-left: auto; }
 
+.sensor-spec-card {
+  margin: 10px 0 12px;
+  padding: 9px;
+  background: rgba(8, 15, 27, 0.52);
+  border: 1px solid rgba(74, 222, 128, 0.18);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.sensor-spec-card h3 {
+  margin: 0 0 7px;
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.sensor-spec-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid rgba(36, 54, 79, 0.78);
+  border-radius: 6px;
+}
+
+.sensor-spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11px;
+}
+
+.sensor-spec-table thead {
+  background: rgba(74, 222, 128, 0.08);
+}
+
+.sensor-spec-table th,
+.sensor-spec-table td {
+  padding: 5px 7px;
+  border-bottom: 1px solid rgba(36, 54, 79, 0.7);
+  line-height: 1.35;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.sensor-spec-table tr:last-child th,
+.sensor-spec-table tr:last-child td {
+  border-bottom: none;
+}
+
+.sensor-spec-table thead th {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11px;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.sensor-spec-table tbody th {
+  width: 36%;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+  background: rgba(15, 29, 49, 0.35);
+}
+
+.sensor-spec-table tbody td {
+  color: var(--text);
+}
+
+.sensor-spec-fallback {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .sensor-form  { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--card-border); }
 .form-title   { margin: 0 0 6px; font-size: 13px; color: var(--text); }
 
@@ -407,6 +484,67 @@ input:focus, select:focus, textarea:focus {
 
 .gap-list { margin-top: 8px; }
 .gap-list ul { margin: 4px 0 0; padding-left: 18px; color: var(--amber); font-size: 12px; }
+
+.coverage-category-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.coverage-category-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(36, 54, 79, 0.72);
+  border-radius: 6px;
+  background: rgba(8, 15, 27, 0.36);
+  font-size: 11px;
+}
+
+.coverage-category-row span { color: var(--muted); }
+.coverage-category-row strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.coverage-gap-cards {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.coverage-gap-card {
+  border: 1px solid rgba(36, 54, 79, 0.82);
+  border-radius: 8px;
+  padding: 8px;
+  background: rgba(8, 15, 27, 0.42);
+}
+
+.coverage-gap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.coverage-gap-card p {
+  margin: 3px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.coverage-rec-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coverage-rec-list li {
+  padding: 3px 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
 
 .recommendation-text {
   margin: 10px 0 0;
@@ -768,6 +906,67 @@ input:focus, select:focus, textarea:focus {
   font-size: 11px;
   color: var(--muted);
   opacity: 0.8;
+}
+
+.sensor-response-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sensor-response-card {
+  border: 1px solid rgba(36, 54, 79, 0.82);
+  border-radius: 8px;
+  background: rgba(8, 15, 27, 0.42);
+  overflow: hidden;
+}
+
+.sensor-response-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.sensor-response-card:hover .sensor-response-head {
+  background: rgba(74, 222, 128, 0.05);
+}
+
+.sensor-response-grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(0, 1fr);
+  gap: 0;
+  border-top: 1px solid rgba(36, 54, 79, 0.7);
+}
+
+.sensor-response-grid span,
+.sensor-response-grid strong {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(36, 54, 79, 0.55);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.sensor-response-grid span {
+  color: var(--muted);
+  background: rgba(15, 29, 49, 0.35);
+  font-weight: 500;
+}
+
+.sensor-response-grid strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sensor-response-explanation {
+  margin: 0;
+  padding: 7px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .result-section {

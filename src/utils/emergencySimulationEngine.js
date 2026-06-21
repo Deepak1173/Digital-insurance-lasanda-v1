@@ -9,6 +9,7 @@ import { computeFloodFrames, generateFloodRecommendations }         from './floo
 import { computeGasLeakFrames, generateGasLeakRecommendations }     from './gasLeakSimulation.js';
 import { getActivatedSensors, getFirstDetectionTime }               from './sensorActivationEngine.js';
 import { generateOccupancyRecommendations }                         from './occupancyEngine.js';
+import { calculateCoverageSummary }                                 from './coverageEngine.js';
 
 let scenarioCounter = 1;
 function generateScenarioId() {
@@ -74,8 +75,12 @@ export function runEmergencySimulation(config, sensors, occupancy, modelInfo, sc
   const finalFrame  = frames[frames.length - 1];
   const allActivations  = finalFrame.sensorActivations ?? [];
   const activated       = getActivatedSensors(allActivations);
-  const firstDetection  = getFirstDetectionTime(allActivations);
+  const firstDetection  = getFirstDetectionTime(frames.flatMap((frame) => frame.sensorActivations ?? []));
   const finalOccupancy  = finalFrame.occupancyImpact ?? {};
+  const blockedRoutes   = estimateBlockedRoutes(finalFrame);
+  const availableExits  = estimateAvailableExits(finalFrame, sensors);
+  const occupancySummary = normalizeOccupancySummary(finalOccupancy, occupancy, blockedRoutes, availableExits);
+  const coverageIntelligence = calculateCoverageSummary(sensors, null, { modelInfo });
 
   const dataLimitations = buildDataLimitations(config, sensors, modelInfo);
 
@@ -86,14 +91,16 @@ export function runEmergencySimulation(config, sensors, occupancy, modelInfo, sc
 
   const finalSummary = {
     riskLevel:       classifyOverallRisk(finalFrame),
-    affectedPeople:  finalOccupancy.totalAffected   ?? 0,
-    inCriticalZone:  finalOccupancy.inCritical       ?? 0,
-    evacuatingPeople: finalOccupancy.evacuating      ?? 0,
-    trappedPeople:   finalOccupancy.trapped          ?? 0,
+    affectedPeople:  occupancySummary.affectedPeople,
+    inCriticalZone:  occupancySummary.inCriticalZone,
+    evacuatingPeople: occupancySummary.evacuatingPeople,
+    trappedPeople:   occupancySummary.trappedPeople,
+    requiresAssistance: occupancySummary.requiresAssistance,
     activatedSensors: activated.length,
     firstDetectionTime: firstDetection,
-    blockedRoutes:   estimateBlockedRoutes(finalFrame),
-    availableExits:  estimateAvailableExits(finalFrame, sensors),
+    blockedRoutes,
+    availableExits,
+    coverageIntelligence,
     recommendations: allRecs,
     dataLimitations,
     simulationConfidence: dataLimitations.length > 3 ? 'Low' : dataLimitations.length > 1 ? 'Medium' : 'High',
@@ -112,6 +119,33 @@ export function runEmergencySimulation(config, sensors, occupancy, modelInfo, sc
     finalSummary,
     createdAt:            new Date().toISOString(),
     disclaimer: 'This simulation is indicative only and does not replace professional engineering, fire safety, structural, or evacuation analysis.',
+  };
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function normalizeOccupancySummary(finalOccupancy, occupancy, blockedRoutes, availableExits) {
+  const totalPeople = Math.max(0, Number(occupancy?.totalPeople) || 0);
+  const affectedPeople = clamp(Number(finalOccupancy.totalAffected) || 0, 0, totalPeople);
+  const inCriticalZone = clamp(Number(finalOccupancy.inCritical) || 0, 0, totalPeople);
+
+  const knownRoutes = Math.max(availableExits + blockedRoutes, availableExits, blockedRoutes, 1);
+  const blockedRouteFactor = clamp(blockedRoutes / knownRoutes, 0, 1);
+  const congestionFactor = 0.65;
+  const routeDelay = Math.round(affectedPeople * blockedRouteFactor * congestionFactor);
+  const rawTrapped = Math.max(Number(finalOccupancy.trapped) || 0, routeDelay);
+  const trappedPeople = clamp(rawTrapped, 0, affectedPeople);
+  const evacuatingPeople = clamp(affectedPeople - trappedPeople, 0, affectedPeople);
+  const requiresAssistance = clamp(Number(finalOccupancy.requiresAssistance) || 0, 0, Math.max(trappedPeople, affectedPeople));
+
+  return {
+    affectedPeople,
+    inCriticalZone,
+    trappedPeople,
+    evacuatingPeople,
+    requiresAssistance,
   };
 }
 
@@ -136,7 +170,7 @@ function estimateBlockedRoutes(frame) {
 function estimateAvailableExits(frame, sensors) {
   const accessSensors = sensors.filter((s) => s.type === 'Access Route Sensor');
   const activatedIds  = (frame.sensorActivations ?? [])
-    .filter((a) => a.status === 'Activated').map((a) => a.sensorId);
+    .filter((a) => ['Warning', 'Critical'].includes(a.status)).map((a) => a.sensorId);
 
   const blocked = accessSensors.filter((s) => activatedIds.includes(s.id)).length;
   const total   = Math.max(accessSensors.length, 2); // assume minimum 2 exits if none marked
@@ -152,5 +186,7 @@ function buildDataLimitations(config, sensors, modelInfo) {
   }
   lims.push('Room boundaries and door positions are not modelled — spread may differ in practice.');
   lims.push('Occupancy distribution is estimated — actual impact depends on real occupancy data.');
+  lims.push('Model scale assumes 1 model unit = 1 metre unless calibrated.');
+  lims.push('Coverage estimates use rule-based geometric assumptions. Room boundaries, walls, airflow, occlusion, and verified building plans are not yet modelled.');
   return lims;
 }

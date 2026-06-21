@@ -92,7 +92,7 @@ export function generateFireRecommendations(frames, config, sensors) {
     recs.push({ priority: 'High', text: 'No fire detection sensors placed. Install heat and smoke detectors.' });
   }
 
-  const activated = finalFrame.sensorActivations.filter((a) => a.status === 'Activated');
+  const activated = finalFrame.sensorActivations.filter((a) => ['Warning', 'Critical'].includes(a.status));
   if (fireSensors.length > 0 && activated.length === 0) {
     recs.push({ priority: 'High', text: 'No sensors within detection range of the incident location. Review placement.' });
   }

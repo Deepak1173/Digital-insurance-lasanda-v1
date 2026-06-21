@@ -3,6 +3,7 @@
 
 import { riskBadgeClass } from '../../utils/impactColourUtils.js';
 import { IMPACT_LEVELS } from '../../utils/impactColourUtils.js';
+import { calculateCoverageSummary } from '../../utils/coverageEngine.js';
 
 function SummaryCard({ label, value, sub, color }) {
   return (
@@ -35,9 +36,28 @@ function Row({ label, value, badge }) {
 }
 
 function formatTime(seconds) {
-  if (seconds == null) return 'N/A';
+  if (seconds == null) return 'None';
   if (seconds < 60) return `${seconds}s`;
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+function formatDistance(value) {
+  if (value == null) return '—';
+  return `${Number(value).toFixed(1)} m`;
+}
+
+function formatRange(value) {
+  if (value == null) return '—';
+  return `${Number(value).toFixed(1)} m`;
+}
+
+function displayUnit(unit) {
+  return unit === 'deg C' ? '°C' : unit;
+}
+
+function formatPercent(value) {
+  if (value == null) return '—';
+  return `${Math.round(Number(value))}%`;
 }
 
 function PriorityBadge({ priority }) {
@@ -46,7 +66,63 @@ function PriorityBadge({ priority }) {
   return <span className={cls}>{priority}</span>;
 }
 
-export default function ResultsPanel({ simulationResult, onViewIn3D, onReset }) {
+function statusBadgeClass(status) {
+  switch (status) {
+    case 'Critical':     return 'badge-high';
+    case 'Warning':      return 'badge-medium';
+    case 'Normal':       return 'badge-low';
+    case 'Out of Range': return 'badge-gap';
+    case 'Offline':      return 'badge-gap';
+    default:             return 'badge-gap';
+  }
+}
+
+function formatValue(value, unit) {
+  if (value == null) return '—';
+  return unit ? `${value} ${displayUnit(unit)}` : value;
+}
+
+function formatThreshold(value, unit) {
+  return formatValue(value, unit);
+}
+
+function SensorResponseCard({ response }) {
+  return (
+    <article className="sensor-response-card">
+      <div className="sensor-response-head">
+        <span>
+          <strong>{response.displayName ?? response.sensorType}</strong>
+        </span>
+        <span className={`badge ${statusBadgeClass(response.status)}`}>{response.status}</span>
+      </div>
+      <div className="sensor-response-grid">
+        <span>Distance to hazard</span>
+        <strong>{formatDistance(response.distanceMetres ?? response.distance)}</strong>
+        <span>Effective range</span>
+        <strong>{formatRange(response.effectiveRange)}</strong>
+        <span>Calculated value</span>
+        <strong>{formatValue(response.calculatedValue, response.unit)}</strong>
+        <span>Warning threshold</span>
+        <strong>{formatThreshold(response.warningThreshold, response.unit)}</strong>
+        <span>Critical threshold</span>
+        <strong>{formatThreshold(response.criticalThreshold, response.unit)}</strong>
+        <span>Response</span>
+        <strong>{formatPercent(response.responsePercent)}</strong>
+        <span>Activation time</span>
+        <strong>{formatTime(response.activationTime)}</strong>
+        {response.sensorName !== response.displayId && (
+          <>
+            <span>Placed sensor</span>
+            <strong>{response.sensorName}</strong>
+          </>
+        )}
+      </div>
+      {response.explanation && <p className="sensor-response-explanation">{response.explanation}</p>}
+    </article>
+  );
+}
+
+export default function ResultsPanel({ simulationResult, sensors = [], modelInfo, projectSettings, onViewIn3D, onReset }) {
   if (!simulationResult) {
     return (
       <div className="card">
@@ -62,9 +138,12 @@ export default function ResultsPanel({ simulationResult, onViewIn3D, onReset }) 
     : fs.riskLevel === 'Medium' ? '#f97316' : '#4ade80';
 
   const activations = (s.frames?.[s.frames.length - 1]?.sensorActivations ?? []);
-  const activated   = activations.filter((a) => a.status === 'Activated');
-  const outOfRange  = activations.filter((a) => a.status === 'Out of range');
+  const activated   = activations.filter((a) => ['Warning', 'Critical'].includes(a.status));
+  const outOfRange  = activations.filter((a) => a.status === 'Out of Range');
   const unsuitable  = activations.filter((a) => a.status === 'Unsuitable');
+  const coverageSummary = s.finalSummary?.coverageIntelligence
+    ?? calculateCoverageSummary(sensors, null, { modelInfo, projectSettings });
+  const highCoverageGaps = (coverageSummary.gaps ?? []).filter((gap) => gap.severity === 'High');
 
   return (
     <div className="results-panel">
@@ -88,7 +167,7 @@ export default function ResultsPanel({ simulationResult, onViewIn3D, onReset }) 
           sub={`${fs.inCriticalZone} in critical zone`} color={riskColor} />
         <SummaryCard label="Sensors activated" value={fs.activatedSensors}
           sub={`First at ${formatTime(fs.firstDetectionTime)}`} color="#4ade80" />
-        <SummaryCard label="Blocked routes"   value={fs.blockedRoutes}
+        <SummaryCard label="Blocked route segments"   value={fs.blockedRoutes}
           color={fs.blockedRoutes > 0 ? '#ef4444' : '#4ade80'} />
         <SummaryCard label="Available exits"  value={fs.availableExits}
           color={fs.availableExits > 0 ? '#4ade80' : '#ef4444'} />
@@ -112,7 +191,7 @@ export default function ResultsPanel({ simulationResult, onViewIn3D, onReset }) 
         <Row label="Evacuating"       value={fs.evacuatingPeople} />
         <Row label="Trapped / delayed" value={fs.trappedPeople}
           badge={fs.trappedPeople > 0 ? 'badge-high' : 'badge-low'} />
-        <Row label="Need assistance"  value={s.occupancy?.mobilityLimited ?? 0} />
+        <Row label="Need assistance"  value={fs.requiresAssistance ?? 0} />
       </Section>
 
       {/* Sensor response */}
@@ -125,25 +204,36 @@ export default function ResultsPanel({ simulationResult, onViewIn3D, onReset }) 
         <Row label="Unsuitable type"   value={unsuitable.length} />
         <Row label="First detection"   value={formatTime(fs.firstDetectionTime)}
           badge={fs.firstDetectionTime == null ? 'badge-gap' : null} />
-        {activated.length > 0 && (
-          <ul className="plain-list" style={{ marginTop: 8 }}>
-            {activated.map((a) => (
-              <li key={a.sensorId} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{a.sensorName}</span>
-                <span className="muted">activated at {formatTime(a.activationTime)}</span>
-              </li>
+        {activations.length > 0 && (
+          <div className="sensor-response-list">
+            {activations.map((a) => (
+              <SensorResponseCard key={a.sensorId} response={a} />
             ))}
-          </ul>
+          </div>
         )}
       </Section>
 
       {/* Evacuation summary */}
       <Section title="Evacuation summary">
-        <Row label="Known exits"      value={fs.availableExits}   badge={fs.availableExits === 0 ? 'badge-gap' : null} />
-        <Row label="Blocked routes"   value={fs.blockedRoutes}    badge={fs.blockedRoutes > 0 ? 'badge-high' : 'badge-low'} />
+        <Row label="Available exits"      value={fs.availableExits}   badge={fs.availableExits === 0 ? 'badge-gap' : null} />
+        <Row label="Blocked route segments"   value={fs.blockedRoutes}    badge={fs.blockedRoutes > 0 ? 'badge-high' : 'badge-low'} />
         <Row label="Confidence"       value={fs.simulationConfidence} badge={
           fs.simulationConfidence === 'Low' ? 'badge-high' :
           fs.simulationConfidence === 'Medium' ? 'badge-medium' : 'badge-low'} />
+      </Section>
+
+      <Section title="Sensor coverage intelligence">
+        <Row label="Estimated coverage" value={`${coverageSummary.estimatedCoveragePercent.toFixed(1)}%`} />
+        <Row label="High-severity gaps" value={highCoverageGaps.length}
+          badge={highCoverageGaps.length > 0 ? 'badge-high' : 'badge-low'} />
+        <Row label="Recommended additions" value={(coverageSummary.recommendations ?? []).length} />
+        {(coverageSummary.recommendations ?? []).length > 0 && (
+          <ul className="plain-list" style={{ marginTop: 8 }}>
+            {coverageSummary.recommendations.slice(0, 3).map((rec) => (
+              <li key={`${rec.sensorType}-${rec.zoneName}`}>{rec.text}</li>
+            ))}
+          </ul>
+        )}
       </Section>
 
       {/* Recommendations */}

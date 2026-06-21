@@ -302,7 +302,7 @@ export default function App() {
   // Derive activated sensor IDs for the current frame (so ModelViewer can highlight them)
   const currentSimFrame = simulationResult?.frames?.[currentFrameIndex] ?? null;
   const activatedSensorIds = (currentSimFrame?.sensorActivations ?? [])
-    .filter((a) => a.status === 'Activated')
+    .filter((a) => ['Warning', 'Critical'].includes(a.status))
     .map((a) => a.sensorId);
 
   const selectedSensor = sensors.find((s) => s.id === selectedSensorId) || null;
@@ -403,6 +403,7 @@ export default function App() {
                 selectedSensor={selectedSensor}
                 interactionMode={interactionMode}
                 projectSettings={projectSettings}
+                modelInfo={modelInfo}
                 onSelect={setSelectedSensorId}
                 onUpdate={updateSensor}
                 onDelete={deleteSensor}
@@ -443,8 +444,11 @@ export default function App() {
             {appMode === 'results' && (
               <ResultsPanel
                 simulationResult={simulationResult}
+                sensors={sensors}
+                modelInfo={modelInfo}
+                projectSettings={projectSettings}
                 onViewIn3D={() => {
-                  setCurrentFrameIndex(simulationResult?.frames?.length - 1 ?? 0);
+                  setCurrentFrameIndex(((simulationResult?.frames?.length ?? 0) - 1));
                 }}
                 onReset={handleResetSimulation}
               />

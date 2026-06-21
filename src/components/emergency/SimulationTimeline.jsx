@@ -39,7 +39,8 @@ export default function SimulationTimeline({
 
   if (!totalFrames) return null;
 
-  const activatedCount = (currentFrame?.sensorActivations ?? []).filter((a) => a.status === 'Activated').length;
+  const activatedCount = (currentFrame?.sensorActivations ?? [])
+    .filter((a) => ['Warning', 'Critical'].includes(a.status)).length;
   const affectedPeople = currentFrame?.occupancyImpact?.totalAffected ?? 0;
   const riskZones = currentFrame?.impactZones ?? [];
   const topRisk = riskZones[0]?.level ?? 'unknown'; // first zone is most severe

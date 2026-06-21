@@ -7,17 +7,14 @@ import {
   SENSITIVITY_LEVELS,
   SENSOR_STATUSES,
   INSTALLATION_PRIORITIES,
+  getSensorSpecifications,
   getSensorTypeMeta,
 } from '../data/sensorTypes.js';
 import { RISK_CATEGORIES } from '../data/riskCategories.js';
 import {
   calculateSensorCoverageArea,
-  calculateTotalCoverageArea,
-  calculateCoveragePercentage,
-  calculateCoverageStatus,
-  estimateAdditionalSensorsNeeded,
-  identifyCoverageGaps,
-  recommendAdditionalSensors,
+  calculateCoverageSummary,
+  formatList,
 } from '../utils/coverageEngine.js';
 
 function Field({ label, children }) {
@@ -45,6 +42,38 @@ function TabBar({ active, onChange }) {
   );
 }
 
+function SensorSpecificationCard({ sensorType }) {
+  const specifications = getSensorSpecifications(sensorType);
+
+  return (
+    <section className="sensor-spec-card" aria-label="Sensor specifications">
+      <h3>Specification</h3>
+      {specifications ? (
+        <div className="sensor-spec-table-wrap">
+          <table className="sensor-spec-table">
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {specifications.map(({ field, value }) => (
+                <tr key={field}>
+                  <th scope="row">{field}</th>
+                  <td>{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="sensor-spec-fallback">Specifications unavailable for this sensor type.</p>
+      )}
+    </section>
+  );
+}
+
 // ---- Place tab ----
 function PlaceTab({ sensors, selectedSensor, interactionMode, onTogglePlaceMode, onSelect, onClearAll, selectedTypeForPlace, onSelectedTypeChange }) {
   const placing = interactionMode === 'place';
@@ -61,6 +90,7 @@ function PlaceTab({ sensors, selectedSensor, interactionMode, onTogglePlaceMode,
       <p className="hint">
         {getSensorTypeMeta(selectedTypeForPlace).guidance}
       </p>
+      <SensorSpecificationCard sensorType={selectedTypeForPlace} />
       <button
         className={placing ? 'btn btn-active' : 'btn btn-primary'}
         style={{ width: '100%', margin: '10px 0' }}
@@ -304,12 +334,133 @@ function CoverageTab({ sensors, projectSettings, onChangeSettings }) {
   );
 }
 
+function CoverageTabV2({ sensors, projectSettings, onChangeSettings, modelInfo }) {
+  const { zoneName, requiredAreaM2, coverageSensorType } = projectSettings;
+  const hasSelectedZone = Boolean(zoneName?.trim());
+  const hasSensorFilter = coverageSensorType !== 'All';
+  const coverageLabel = hasSelectedZone && hasSensorFilter
+    ? 'Selected-zone filtered coverage'
+    : hasSelectedZone
+      ? 'Selected-zone coverage'
+      : hasSensorFilter
+        ? 'Filtered sensor coverage'
+        : 'Estimated whole-model coverage';
+  const coverageNote = hasSelectedZone || hasSensorFilter
+    ? 'Coverage percentage reflects the current selected zone and/or sensor filter. Risk-zone gaps are calculated across the wider model.'
+    : 'Coverage percentage is an estimated whole-model geometric coverage value based on configured sensor ranges.';
+  const filtered = sensors.filter((s) => coverageSensorType === 'All' || s.type === coverageSensorType);
+  const summary = calculateCoverageSummary(filtered, null, { modelInfo, projectSettings });
+  const topGaps = summary.gaps.slice(0, 5);
+  const topRecommendations = summary.recommendations.slice(0, 5);
+  const riskRows = ['Fire', 'Flood', 'Security', 'Environmental', 'Evacuation', 'Infrastructure', 'Structural']
+    .map((risk) => {
+      const area = Object.entries(summary.coverageByRiskCategory)
+        .filter(([category]) => category.toLowerCase().includes(risk.toLowerCase()))
+        .reduce((sum, [, value]) => sum + value, 0);
+      return [risk, Math.min((area / summary.modelArea) * 100, 100)];
+    });
+
+  const set = (patch) => onChangeSettings({ ...projectSettings, ...patch });
+  const statusBadge = (severity) => {
+    switch (severity) {
+      case 'High':   return 'badge badge-high';
+      case 'Medium': return 'badge badge-medium';
+      case 'None':   return 'badge badge-low';
+      default:       return 'badge badge-low';
+    }
+  };
+
+  return (
+    <div>
+      <div className="field-grid">
+        <Field label="Selected zone">
+          <input value={zoneName} onChange={(e) => set({ zoneName: e.target.value })} />
+        </Field>
+        <Field label="Required area (m²)">
+          <input type="number" min="0" value={requiredAreaM2}
+            onChange={(e) => set({ requiredAreaM2: e.target.value })} />
+        </Field>
+      </div>
+
+      <Field label="Sensor type filter">
+        <select value={coverageSensorType} onChange={(e) => set({ coverageSensorType: e.target.value })}>
+          <option value="All">All sensor types</option>
+          {SENSOR_TYPES.map((t) => <option key={t.label} value={t.label}>{t.label}</option>)}
+        </select>
+      </Field>
+
+      <div className="info-row"><span className="info-label">Total sensors</span><span className="info-value">{summary.totalSensors}</span></div>
+      <div className="info-row"><span className="info-label">{coverageLabel}</span><span className="info-value">{summary.estimatedCoveragePercent.toFixed(1)}%</span></div>
+      <div className="info-row"><span className="info-label">Covered area estimate</span><span className="info-value">{summary.estimatedCoveredArea.toFixed(1)} m²</span></div>
+      <div className="info-row"><span className="info-label">Overlap count</span><span className="info-value">{summary.overlapCount}</span></div>
+      <div className="info-row"><span className="info-label">Risk-zone gaps</span><span className="info-value">{summary.uncoveredZoneCount}</span></div>
+      <div className="info-row"><span className="info-label">Highest uncovered risk</span><span className={statusBadge(summary.highestUncoveredRisk)}>{summary.highestUncoveredRisk}</span></div>
+      <p className="hint coverage-context-note">{coverageNote}</p>
+
+      <p className="info-label" style={{ marginTop: 10 }}>Coverage by risk category</p>
+      <div className="coverage-category-grid">
+        {riskRows.map(([risk, pct]) => (
+          <div key={risk} className="coverage-category-row">
+            <span>{risk}</span>
+            <strong>{pct.toFixed(1)}%</strong>
+          </div>
+        ))}
+      </div>
+      <p className="hint">Risk coverage is based on placed sensor categories and effective range assumptions.</p>
+
+      {topGaps.length > 0 && (
+        <div className="coverage-gap-cards">
+          <span className="info-label">Coverage gaps</span>
+          {topGaps.map((gap) => (
+            <div key={`${gap.zoneName}-${gap.missingSensors.join('-')}`} className="coverage-gap-card">
+              <div className="coverage-gap-head">
+                <strong>{gap.zoneName}</strong>
+                <span className={statusBadge(gap.severity)}>{gap.severity}</span>
+              </div>
+              <p>Risk: {gap.riskCategory}</p>
+              <p>Missing within effective zone range: {formatList(gap.missingSensors)}</p>
+              <p className="muted">Recommendation: {gap.recommendation}</p>
+            </div>
+          ))}
+          {summary.gaps.length > topGaps.length && (
+            <p className="hint">{summary.gaps.length - topGaps.length} additional gap(s) hidden.</p>
+          )}
+          <p className="hint">Coverage gaps are zone-specific. A sensor type may still appear as missing if existing sensors are outside the zone's effective range.</p>
+        </div>
+      )}
+
+      {topRecommendations.length > 0 && (
+        <div className="recommendation-text">
+          <strong>Recommended additions</strong>
+          <ol className="coverage-rec-list">
+            {topRecommendations.map((rec, index) => (
+              <li key={`${rec.sensorType}-${rec.zoneName}`}>{index + 1}. {rec.text}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {filtered.length > 0 && (
+        <details className="details" style={{ marginTop: 10 }}>
+          <summary>Per-sensor coverage</summary>
+          <ul className="plain-list">
+            {filtered.map((s) => (
+              <li key={s.id}>{s.name}: {calculateSensorCoverageArea(s).toFixed(2)} m²</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 // ---- Main export ----
 export default function SensorPanel({
   sensors,
   selectedSensor,
   interactionMode,
   projectSettings,
+  modelInfo,
   onSelect,
   onUpdate,
   onDelete,
@@ -347,9 +498,10 @@ export default function SensorPanel({
           />
         )}
         {activeTab === 'Coverage' && (
-          <CoverageTab
+          <CoverageTabV2
             sensors={sensors}
             projectSettings={projectSettings}
+            modelInfo={modelInfo}
             onChangeSettings={onChangeProjectSettings}
           />
         )}
